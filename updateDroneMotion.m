@@ -4,7 +4,7 @@ function state = updateDroneMotion(state, direction, speedPercent, secondsPerSte
     % STUDENT EXERCISE: Return the unchanged state when heightAboveGround
     % is zero. Test with Speed at 100 and an arrow key held, first at ground
     % level and again after climbing. Use the actual height in meters.
-    if speedPercent == 0 || ~any(direction)
+    if speedPercent == 0 || ~any(direction) || heightAboveGround == 0
         return
     end
 

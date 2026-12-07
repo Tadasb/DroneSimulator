@@ -5,9 +5,13 @@ function altitude = updateDroneAltitude(altitude, climbControl, secondsPerStep)
     % STUDENT EXERCISE: Limit the change in vertical speed per step.
     % Use altitude.VerticalSpeed and secondsPerStep so takeoff and landing
     % ease in and out. Compare the result at two different update rates.
-    verticalSpeed = commandedSpeed;
+    maxVerticalAcceleration = 2; % m/s^2
+    maxDeltaSpeed = maxVerticalAcceleration * max(0, secondsPerStep);
+    speedDelta = commandedSpeed - altitude.VerticalSpeed;
+    clampedDelta = min(maxDeltaSpeed, max(-maxDeltaSpeed, speedDelta));
+    verticalSpeed = altitude.VerticalSpeed + clampedDelta;
 
-    % Keep the drone between the ground and the simulation's 30 m ceiling.
+    % Keep the drone between the ground and the simulations 30 m ceiling.
     nextHeight = min(30, max(0, altitude.Height + verticalSpeed * secondsPerStep));
     if secondsPerStep > 0
         altitude.VerticalSpeed = (nextHeight - altitude.Height) / secondsPerStep;
