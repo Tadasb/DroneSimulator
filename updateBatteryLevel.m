@@ -11,11 +11,11 @@ function nextLevel = updateBatteryLevel(currentLevel, drone, secondsPerStep)
     %   drone.VerticalSpeed           m/s, positive during a climb
     %   drone.VerticalAcceleration    m/s^2
     %   drone.Batteries               optional struct with Capacities, Energies,
-    %                                 ChargeRatePerBattery, TotalPercent
+    %                                 and ChargeRatePerBattery
     %   drone.ApplyBatteryUpdate      optional callback(energies, totalPct, netPower)
 
     % Use the multi-battery pack provided by bindDroneControls, or fall back to
-    % a single virtual 300 Wh battery if this function is tested standalone.
+    % a single virtual 6000 Wh battery if this function is tested standalone.
     hasPack = isfield(drone, 'Batteries') && isstruct(drone.Batteries);
     if hasPack
         capacities = drone.Batteries.Capacities;
@@ -23,18 +23,12 @@ function nextLevel = updateBatteryLevel(currentLevel, drone, secondsPerStep)
         if isfield(drone.Batteries, 'ChargeRatePerBattery')
             chargeRatePerBattery = drone.Batteries.ChargeRatePerBattery;
         else
-            chargeRatePerBattery = 2.5;
-        end
-        % If the user clicked "Recharge +10%" in the UI, add that energy into
-        % the individual battery cells before calculating this tick's change.
-        if currentLevel > drone.Batteries.TotalPercent + 1e-4
-            addedEnergy = ((currentLevel - drone.Batteries.TotalPercent) / 100) * sum(capacities);
-            energies = addEnergyEqually(energies, capacities, addedEnergy);
+            chargeRatePerBattery = 50;
         end
     else
-        capacities = 300;
+        capacities = 6000;
         energies = capacities * min(100, max(0, currentLevel)) / 100;
-        chargeRatePerBattery = 2.5;
+        chargeRatePerBattery = 50;
     end
 
     dt = max(0, secondsPerStep);
@@ -56,7 +50,7 @@ function nextLevel = updateBatteryLevel(currentLevel, drone, secondsPerStep)
         netPower = 0;
     else
         % Powered on: compute total power draw (Wh/s) from flight state.
-        % Drain rates in Wh/s across the multi-battery pack (300 Wh total).
+        % Drain rates in Wh/s across the multi-battery pack (6000 Wh total).
         idlePower = 0.6;             % Landed and powered on
         hoverPower = 1.8;            % Minimal airborne rate (hovering)
         horizontalSpeedFactor = 0.15; % Wh/s per m/s
@@ -92,31 +86,14 @@ function nextLevel = updateBatteryLevel(currentLevel, drone, secondsPerStep)
         nextLevel = 0;
     end
 
+    % Publish the latest required return-home battery % for alarmRules.
+    if isfield(drone, 'RequiredReturnBatteryPercent')
+        setappdata(0, 'DroneSimulator_RequiredReturnPercent', drone.RequiredReturnBatteryPercent);
+    end
+
     % Push the updated per-cell energies back to bindDroneControls for display.
     if isfield(drone, 'ApplyBatteryUpdate') && isa(drone.ApplyBatteryUpdate, 'function_handle')
         drone.ApplyBatteryUpdate(newEnergies, nextLevel, netPower);
-    end
-end
-
-function energies = addEnergyEqually(energies, capacities, addedEnergy)
-    % Distribute addedEnergy evenly across batteries that are not yet full.
-    % If a smaller battery fills up mid-step, spill the remainder into the others.
-    remaining = max(0, addedEnergy);
-    while remaining > 1e-9
-        openIdx = find(energies < capacities - 1e-9);
-        if isempty(openIdx)
-            break
-        end
-        headroom = capacities(openIdx) - energies(openIdx);
-        share = remaining / numel(openIdx);
-        if all(headroom >= share - 1e-9)
-            energies(openIdx) = min(capacities(openIdx), energies(openIdx) + share);
-            remaining = 0;
-        else
-            minRoom = min(headroom);
-            energies(openIdx) = min(capacities(openIdx), energies(openIdx) + minRoom);
-            remaining = remaining - minRoom * numel(openIdx);
-        end
     end
 end
 

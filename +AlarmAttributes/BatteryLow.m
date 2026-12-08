@@ -6,7 +6,7 @@ classdef (Sealed) BatteryLow < Alarm
         ID       = 819238
         Name     = "BatteryLow"
         Priority = Priority.MEDIUM
-        Message  = "Battery is low"
+        Message  = "ERROR: Battery dropped to 40% or below"
     end
 
 end

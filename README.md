@@ -16,9 +16,10 @@ Tested with MATLAB R2026b on Windows. Keep the folders beginning with `+` alongs
 | **Speed** | Sets the horizontal travel rate from 0 to 100. At 0, the drone stays idle on the grid. |
 | **Arrow keys** | Hold a key to move in that direction. Release it to stop. The grid scrolls as you fly. |
 | **Climb control** | Move left to descend, center it to hold height, or move right to climb. The altitude gauge shows height from 0 to 30 m. |
-| **Recharge +10%** | Adds 10 percentage points to the battery, up to 100%. |
+| **Power** | Switches the drone **Off** or **On**. When docked, landed, and **Off**, the batteries recharge automatically. |
+| **Back to Home** | Flies the drone back to the docking station, lands, and turns **Power** **Off** to start charging. |
 
-The battery starts at 100% and drains one percentage point per second in the starter version. Below 99%, both test alarms activate. The banner shows the highest-priority alarm and `+1` for the other. The **Alarm Logs** tab shows when each alarm was raised and how long it has been active. Recharge to 99% or higher to clear the alarms and keep their final durations in the session history.
+The battery starts at 100% across a 3-cell `6000 Wh` pack (`1000 Wh`, `2000 Wh`, `3000 Wh`). An error alarm activates at `<= 40%` (`BatteryLow`), and critical alarms activate at `<= 10%` (`BatteryCritical`) or when total battery drops below the level required to fly back home (`ReturnBatteryCritical`). The banner shows the highest-priority alarm and `+N` for additional active alarms. The **Alarm Logs** tab shows when each alarm was raised and how long it has been active. Return to the docking station to recharge above the thresholds and keep cleared alarm durations in the session history.
 
 ## Student exercises
 
@@ -52,7 +53,7 @@ Unlike a basic script that runs from top to bottom and stops, a MATLAB app is **
 1. **Setup once:** When you launch the app, it builds the window, creates the buttons/sliders/gauges, draws the drone and docking station, and starts two repeating clocks (**timers**).
 2. **Wait and react:** After startup finishes, the app sits ready and responds automatically whenever:
    - One of the **two timers** ticks (`0.05 s` for flight physics, `1 s` for battery and alarms).
-   - **You interact** with the UI (toggle **Power**, press arrow keys, drag a slider, click **Back to Home**, or click **Recharge +10%**).
+   - **You interact** with the UI (toggle **Power**, press arrow keys, drag a slider, or click **Back to Home**).
 
 #### What are the `+` folders?
 In MATLAB, a folder whose name starts with `+` (like `+controls`, `+design`, and `+AlarmAttributes`) is a **package** (namespace). Instead of calling `bindDroneControls(app)` directly, MATLAB calls `controls.bindDroneControls(app)`. This keeps UI layout code, control wiring, and alarm definitions neatly separated.
@@ -63,13 +64,13 @@ In MATLAB, a folder whose name starts with `+` (like `+controls`, `+design`, and
 
 When you type `app1` in the MATLAB Command Window, MATLAB runs the app's constructor, which calls `createComponents(app)` and then `startupFcn(app)` in this exact order:
 
-1. **Build the visual skeleton (`createComponents`):** Creates the window (`UIFigure`), tabs (**Control** and **Alarm Logs**), flight map (`FlightAxes`), sliders (**Speed** and **Climb control**), **Altitude** gauge, **Total battery level** gauge, **Recharge +10%** button, and alarm tables.
-2. **Apply theme and expanded layout (`design.applyDroneTheme(app)`):** Resizes the window to `820 × 620` pixels, repositions the built-in widgets so everything has room, sets colors and fonts, and returns the banner color styles (`Normal` and `Alarm`).
+1. **Build the visual skeleton (`createComponents`):** Creates the window (`UIFigure`), tabs (**Control** and **Alarm Logs**), flight map (`FlightAxes`), sliders (**Speed** and **Climb control**), **Altitude** gauge, **Total battery level** gauge, and alarm tables.
+2. **Apply theme and expanded layout (`design.applyDroneTheme(app)`):** Resizes the window to `820 × 620` pixels, removes the starter recharge button (charging happens at the docking station), repositions the built-in widgets so everything has room, sets colors and fonts, and returns the banner color styles (`Normal` and `Alarm`).
 3. **Draw the initial battery and alarm banner (`refreshDisplay(app)`):** Displays `100%` battery and `"No active alarms"`.
 4. **Create the 1-second battery/alarm timer (`CountDownTimer`):** Configures a MATLAB `timer` (`ExecutionMode = 'fixedRate'`, `Period = 1`, `StartDelay = 1`) that calls `updateCountdown(app)` once every second.
 5. **Attach flight controls and extra UI widgets (`controls.bindDroneControls(app)`):**
    - Draws the docking station (`BASE`) and drone at `[60, 30]` (displayed as `0.0 m, 0.0 m, 0.0 m`).
-   - Creates the **Location** label, **Return to base** ETA label, **Status** label, three individual battery progress bars/percentages (`50 Wh`, `100 Wh`, `150 Wh`), the **Back to Home** button, and the **Power** (`Off`/`On`) switch.
+   - Creates the **Location** label, **Return to base** ETA/battery label, **Status** label, three individual battery progress bars/percentages (`1000 Wh`, `2000 Wh`, `3000 Wh`), the **Back to Home** button, and the **Power** (`Off`/`On`) switch.
    - Starts with **Power** set to `Off` (sliders disabled until powered on).
    - Connects keyboard listeners (`WindowKeyPressFcn` and `WindowKeyReleaseFcn`) for the arrow keys.
    - Creates the `0.05 s` flight timer (`flightTimer`) and returns a handle (`ReadFlightState`) so `CountDownTimer` can read the drone's latest telemetry.
@@ -83,7 +84,6 @@ When you type `app1` in the MATLAB Command Window, MATLAB runs the app's constru
   STARTUP (startupFcn)
      │
      ├──► [Loop 1: flightTimer every 0.05 s (20 Hz)] ──► advanceFlight()
-     │       ├─ Sync any "+10%" button recharge into the 3 battery cells
      │       ├─ Check Power switch & zero-battery safety cutoff
      │       ├─ Manual arrow/slider input  OR  Back-to-Home autopilot
      │       ├─ updateDroneMotion()   ──► new (X, Y) position & heading
@@ -99,8 +99,7 @@ When you type `app1` in the MATLAB Command Window, MATLAB runs the app's constru
   USER EVENTS (run immediately whenever you interact)
      ├─ Power switch changed      ──► syncPowerState() (turns controls on/off)
      ├─ Arrow key pressed/held    ──► handleKey() / releaseKey() (cancels Back to Home)
-     ├─ "Back to Home" clicked    ──► toggleReturnHome() (starts/cancels autopilot)
-     └─ "Recharge +10%" clicked   ──► increaseBatteryBy10() (+10% total battery)
+     └─ "Back to Home" clicked    ──► toggleReturnHome() (starts/cancels autopilot)
 ```
 
 #### Why are there two separate loops?
@@ -123,20 +122,22 @@ When you type `app1` in the MATLAB Command Window, MATLAB runs the app's constru
   - The docking zone is a `5 m` radius around `(0, 0) m` (marked with the **BASE** pad and `H` circle).
   - Charging starts automatically whenever **all three** are true: the drone is within `5 m` of base, landed (`Z <= 0.01 m`), and **Power** is **Off**. The pad turns bright green while charging.
 - **Multi-Battery Pack & Power Rules (`updateBatteryLevel.m`):**
-  - The drone carries three batteries of different capacities: **Bat 1 (`50 Wh`)**, **Bat 2 (`100 Wh`)**, and **Bat 3 (`150 Wh`)** (`300 Wh` total).
-  - **Charging:** All three batteries charge simultaneously at `2.5 Wh/s` each (`5.0%/s` for Bat 1, `2.5%/s` for Bat 2, `1.67%/s` for Bat 3), so smaller cells reach `100%` sooner while larger ones keep charging.
+  - The drone carries three batteries of different capacities: **Bat 1 (`1000 Wh`)**, **Bat 2 (`2000 Wh`)**, and **Bat 3 (`3000 Wh`)** (`6000 Wh` total).
+  - **Charging:** All three batteries charge simultaneously at `50 Wh/s` each (`5.0%/s` for Bat 1, `2.5%/s` for Bat 2, `1.67%/s` for Bat 3), so smaller cells reach `100%` sooner while larger ones keep charging.
   - **Discharging (Power On):** Total power draw (in `Wh/s`) is split equally among all non-empty batteries:
     - **Landed idle (Power On):** `0.6 Wh/s`
     - **Hovering (airborne, zero motion):** `1.8 Wh/s` (minimal airborne rate)
     - **Flying / climbing / descending:** adds extra draw for horizontal speed (`0.15 × speed`), horizontal acceleration (`0.005 × accel`), climbing (`1.5 × climbSpeed`), descending (`0.4 × descentSpeed`), and upward vertical acceleration (`0.6 × vertAccel`).
   - **Zero-battery safety cutoff:** When total battery hits `0%`, **Speed** and **Climb control** are forced to `0` and disabled, **Back to Home** is disabled, arrow keys are ignored, and if airborne the drone descends to `0 m`.
-- **Return-to-Base ETA & "Back to Home" Autopilot:**
-  - `calculateReturnTime.m` estimates the seconds needed to climb to a `5 m` minimum safe transit altitude (if lower), fly horizontally to base (at `max(50%, Speed)`), and descend smoothly to `0 m`.
+- **Return-to-Base ETA, Required Battery & "Back to Home" Autopilot:**
+  - `calculateReturnTime.m` estimates the seconds and battery `%` needed to climb to a `5 m` minimum safe transit altitude (if lower), fly horizontally to base (at `max(50%, Speed)`), and descend smoothly to `0 m`.
   - Clicking **Back to Home** turns power on if needed and steps through three automatic phases: **climb** (to `>= 5 m`) → **transit** (fly toward `(0, 0) m`, slowing down on the final step so it never overshoots) → **land** (descend to `0 m`, reset sliders, and switch **Power** **Off** so charging begins). Pressing any arrow key or clicking **Cancel Return** returns control to you immediately.
 - **Alarms (`alarmRules.m` & `updateAlarmState.m`):**
-  - When total battery drops below `99%`, both `BatteryLow` (`MEDIUM` priority) and `BatteryWarning` (`LOW` priority) trigger.
-  - `alarmRules.m` sorts alarms by priority (`HIGH` → `MEDIUM` → `LOW`) so the most urgent alarm appears in the top banner (with `+1` showing there is one more active alarm).
-  - `updateAlarmState.m` records when each alarm started (`Raised at`), updates its live `Duration`, and moves it to **Cleared alarms** once battery returns to `99%` or higher.
+  - **Error (`BatteryLow`, `MEDIUM` priority):** activates when total battery drops to `<= 40%`.
+  - **Critical Error (`BatteryCritical`, `HIGH` priority):** activates when total battery drops to `<= 10%`.
+  - **Critical Error (`ReturnBatteryCritical`, `HIGH` priority):** activates when total battery drops below the percentage required to fly back home.
+  - `alarmRules.m` sorts alarms by priority (`HIGH` → `MEDIUM` → `LOW`) so the most urgent alarm always appears in the top banner (with `+N` if more than one alarm is active).
+  - `updateAlarmState.m` records when each alarm started (`Raised at`), updates its live `Duration`, and moves it to **Cleared alarms** once the condition clears.
 
 ---
 
@@ -144,15 +145,15 @@ When you type `app1` in the MATLAB Command Window, MATLAB runs the app's constru
 
 | File / Folder | Role | What It Does |
 | --- | --- | --- |
-| [`app1.mlapp`](app1.mlapp) | Main App (App Designer) | Builds the core window and runs `startupFcn`, `updateCountdown` (1 s battery/alarm loop), and the **Recharge +10%** callback. |
+| [`app1.mlapp`](app1.mlapp) | Main App (App Designer) | Builds the core window and runs `startupFcn` and `updateCountdown` (1 s battery/alarm loop). |
 | [`+controls/bindDroneControls.m`](+controls/bindDroneControls.m) | Flight Controller & Extra UI | Creates the telemetry labels, 3-battery display, **Back to Home** button, and **Power** switch; runs the `0.05 s` `advanceFlight` loop and RTH autopilot; exposes `ReadFlightState`. |
-| [`+design/applyDroneTheme.m`](+design/applyDroneTheme.m) | Window Theme & Layout | Enlarges the app window (`820 × 620`), positions all App Designer widgets cleanly, and sets colors/fonts. |
+| [`+design/applyDroneTheme.m`](+design/applyDroneTheme.m) | Window Theme & Layout | Enlarges the app window (`820 × 620`), removes the starter recharge button, positions all App Designer widgets cleanly, and sets colors/fonts. |
 | [`+design/createDroneView.m`](+design/createDroneView.m) | 2D Map & Graphics | Draws the **BASE** docking pad, landing ring, and drone; updates the scrolling camera view and rotates the drone heading. |
 | [`updateDroneMotion.m`](updateDroneMotion.m) | Horizontal Physics | Moves `[X, Y]` using `[right, up]` input, `Speed`, and time step (`max 28 m/s`); blocks horizontal motion on the ground; computes heading. |
 | [`updateDroneAltitude.m`](updateDroneAltitude.m) | Vertical Physics | Maps the climb slider to `-3..+3 m/s`, limits acceleration to `2 m/s²` for smooth easing, and clamps height to `0..30 m`. |
-| [`updateBatteryLevel.m`](updateBatteryLevel.m) | Battery Model | Computes simultaneous multi-battery charging (`2.5 Wh/s` per cell) and flight-state discharging, returning the capacity-weighted total `%`. |
-| [`calculateReturnTime.m`](calculateReturnTime.m) | Return ETA Calculator | Computes straight-line distance (`m`) and total estimated time (`s`) to climb, cruise home, and land. |
-| [`alarmRules.m`](alarmRules.m) | Alarm Conditions | Evaluates battery thresholds (`< 99%`) and sorts alarms from highest to lowest priority. |
+| [`updateBatteryLevel.m`](updateBatteryLevel.m) | Battery Model | Computes simultaneous multi-battery charging (`50 Wh/s` per cell) and flight-state discharging across the `6000 Wh` pack, returning the capacity-weighted total `%`. |
+| [`calculateReturnTime.m`](calculateReturnTime.m) | Return ETA & Energy | Computes straight-line distance (`m`), estimated time (`s`), and required battery `%` to climb, cruise home, and land. |
+| [`alarmRules.m`](alarmRules.m) | Alarm Conditions | Evaluates battery error (`<= 40%`) and critical error (`<= 10%` or below return requirement) thresholds and sorts alarms by priority. |
 | [`updateAlarmState.m`](updateAlarmState.m) | Alarm Logger | Tracks raise timestamps, active durations, banner headline (`+N`), and cleared alarm history. |
 | [`Alarm.m`](Alarm.m) & [`Priority.m`](Priority.m) | Alarm Blueprint & Levels | `Alarm` defines the required properties every alarm class must have; `Priority` defines `LOW`, `MEDIUM`, and `HIGH`. |
-| [`+AlarmAttributes/`](+AlarmAttributes) | Alarm Definitions | Holds individual alarm classes (`BatteryLow.m`, `BatteryWarning.m`) with unique IDs, priorities, and messages. |
+| [`+AlarmAttributes/`](+AlarmAttributes) | Alarm Definitions | Holds individual alarm classes (`BatteryLow.m`, `BatteryCritical.m`, `ReturnBatteryCritical.m`) with unique IDs, priorities, and messages. |

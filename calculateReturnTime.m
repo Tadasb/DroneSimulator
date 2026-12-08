@@ -1,21 +1,33 @@
-function [etaSeconds, distanceMeters] = calculateReturnTime(position, homePosition, altitudeHeight, speedPercent)
-    % Calculate horizontal distance (m) and estimated time (s) to return
-    % to the docking station and land.
+function [etaSeconds, distanceMeters, requiredBatteryPercent] = calculateReturnTime(position, homePosition, altitudeHeight, speedPercent, totalCapacityWh)
+    % Calculate horizontal distance (m), estimated time (s), and estimated
+    % battery percentage (%) required to return to the docking station and land.
     % Inputs:
     %   position        current drone [x, y] position in grid units (m)
     %   homePosition    docking station [x, y] coordinates (m)
     %   altitudeHeight  current altitude above ground (m)
     %   speedPercent    current Speed slider setting (0 to 100%)
+    %   totalCapacityWh optional total battery pack capacity in Wh (default 6000)
+    if nargin < 5
+        totalCapacityWh = 6000;
+    end
+
     maxHorizontalSpeed = 28; % m/s at 100% speed (matches updateDroneMotion)
     maxVerticalSpeed = 3;    % m/s (matches updateDroneAltitude)
     maxVerticalAccel = 2;    % m/s^2 (matches updateDroneAltitude)
     dockRadius = 5;          % m around home considered "at the station"
     minTransitHeight = 5;    % m minimum safe height used during return transit
 
+    % Power model constants (Wh/s), matching updateBatteryLevel.m.
+    hoverPower = 1.8;
+    horizontalSpeedFactor = 0.15;
+    climbFactor = 1.5;
+    descentFactor = 0.4;
+
     % Straight-line horizontal distance to the docking pad center.
     distanceMeters = norm(homePosition - position);
     if distanceMeters <= dockRadius && altitudeHeight <= 0.01
         etaSeconds = 0;
+        requiredBatteryPercent = 0;
         return
     end
 
@@ -33,12 +45,25 @@ function [etaSeconds, distanceMeters] = calculateReturnTime(position, homePositi
         % Already hovering over the docking station: only descent time remains.
         climbTime = 0;
         horizontalTime = 0;
+        horizontalSpeed = 0;
         transitHeight = altitudeHeight;
     end
 
     % Segment 3: descend smoothly from transitHeight down to 0 m.
     descentTime = verticalTravelTime(transitHeight, maxVerticalSpeed, maxVerticalAccel);
     etaSeconds = climbTime + horizontalTime + descentTime;
+
+    % Sum energy required for all three segments and express as % of total capacity.
+    climbEnergy = climbTime * (hoverPower + climbFactor * maxVerticalSpeed);
+    horizontalEnergy = horizontalTime * (hoverPower + horizontalSpeedFactor * horizontalSpeed);
+    descentEnergy = descentTime * (hoverPower + descentFactor * maxVerticalSpeed);
+    requiredEnergyWh = climbEnergy + horizontalEnergy + descentEnergy;
+
+    if totalCapacityWh > 0
+        requiredBatteryPercent = 100 * requiredEnergyWh / totalCapacityWh;
+    else
+        requiredBatteryPercent = 0;
+    end
 end
 
 function duration = verticalTravelTime(distance, maxSpeed, maxAccel)

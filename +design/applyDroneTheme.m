@@ -3,6 +3,9 @@ function theme = applyDroneTheme(app)
     % Note: In MATLAB UI figures, Position is [left, bottom, width, height] in pixels
     % measured from the bottom-left corner of the parent container.
     % Repositioning widgets here avoids having to modify the binary app1.mlapp file.
+    % Reset shared return-energy threshold on app startup.
+    setappdata(0, 'DroneSimulator_RequiredReturnPercent', 0);
+
     ink = [0.09 0.16 0.25];
     app.UIFigure.Color = [0.94 0.96 0.98];
     app.UIFigure.Position = [100 60 820 620];
@@ -40,10 +43,10 @@ function theme = applyDroneTheme(app)
     app.BatteryPercentageLabel.FontColor = ink;
     app.TotalBatteryLevelGauge.Position = [505 288 245 52];
 
-    app.Button.Position = [505 130 245 36];
-    app.Button.FontWeight = 'bold';
-    app.Button.FontColor = [1 1 1];
-    app.Button.BackgroundColor = [0.08 0.30 0.46];
+    % Remove the starter "Recharge +10%" button; batteries now charge at the docking station.
+    if isvalid(app.Button)
+        delete(app.Button);
+    end
 
     % AlarmLogsTab component placement (active alarms table above cleared history).
     app.ActiveAlarmsLabel.Position = [20 401 730 22];

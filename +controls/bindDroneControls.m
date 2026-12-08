@@ -27,12 +27,11 @@ function [flightTimer, readFlightState] = bindDroneControls(app)
     heldKeys = false(size(arrowKeys)); % Tracks which arrow keys are currently held down
     updatePeriod = 0.05;               % Flight loop interval in seconds (20 Hz)
 
-    % Multi-battery pack: three cells with different capacities (300 Wh total).
-    batteryNames = {'Bat 1 (50 Wh)', 'Bat 2 (100 Wh)', 'Bat 3 (150 Wh)'};
-    batteryCapacities = [50, 100, 150];
+    % Multi-battery pack: three cells with different capacities (6000 Wh total).
+    batteryNames = {'Bat 1 (1000 Wh)', 'Bat 2 (2000 Wh)', 'Bat 3 (3000 Wh)'};
+    batteryCapacities = [1000, 2000, 3000];
     batteryEnergies = batteryCapacities;
-    chargeRatePerBattery = 2.5; % Wh/s applied simultaneously to each battery
-    lastSyncedTotalPercent = 100;
+    chargeRatePerBattery = 50; % Wh/s applied simultaneously to each battery
 
     % Power, autopilot ("Back to Home"), and drawing cache flags.
     isPoweredOn = false;
@@ -70,18 +69,18 @@ function [flightTimer, readFlightState] = bindDroneControls(app)
         nameLbl.Text = batteryNames{idx};
         nameLbl.FontSize = 11;
         nameLbl.FontColor = [0.24 0.32 0.42];
-        nameLbl.Position = [505 rowY(idx) 105 20];
+        nameLbl.Position = [505 rowY(idx) 112 20];
 
         % Gray background track + colored fill panel whose width scales with %.
         trackPanel = uipanel(app.ControlTab);
         trackPanel.BorderType = 'none';
         trackPanel.BackgroundColor = [0.89 0.92 0.95];
-        trackPanel.Position = [614 rowY(idx) + 5 80 10];
+        trackPanel.Position = [620 rowY(idx) + 5 74 10];
 
         fillPanel = uipanel(trackPanel);
         fillPanel.BorderType = 'none';
         fillPanel.BackgroundColor = [0.10 0.48 0.56];
-        fillPanel.Position = [1 1 80 10];
+        fillPanel.Position = [1 1 74 10];
         batFillPanels(idx) = fillPanel;
 
         pctLbl = uilabel(app.ControlTab);
@@ -99,19 +98,19 @@ function [flightTimer, readFlightState] = bindDroneControls(app)
     returnHomeButton.FontWeight = 'bold';
     returnHomeButton.FontColor = [1 1 1];
     returnHomeButton.BackgroundColor = [0.12 0.45 0.36];
-    returnHomeButton.Position = [505 82 245 38];
+    returnHomeButton.Position = [505 106 245 38];
     returnHomeButton.ButtonPushedFcn = @(~, ~) toggleReturnHome();
 
     powerLabel = uilabel(app.ControlTab);
     powerLabel.Text = 'Power';
     powerLabel.FontWeight = 'bold';
     powerLabel.FontColor = [0.09 0.16 0.25];
-    powerLabel.Position = [505 34 65 22];
+    powerLabel.Position = [505 52 65 22];
 
     powerSwitch = uiswitch(app.ControlTab, 'slider');
     powerSwitch.Items = {'Off', 'On'};
     powerSwitch.Value = 'Off';
-    powerSwitch.Position = [625 35 45 20];
+    powerSwitch.Position = [625 53 45 20];
     powerSwitch.ValueChangedFcn = @(~, ~) syncPowerState();
 
     % Attach keyboard callbacks, initialize UI states, and create the flight timer.
@@ -250,15 +249,6 @@ function [flightTimer, readFlightState] = bindDroneControls(app)
             return
         end
 
-        % Sync manual +10% button recharges into the individual battery cells.
-        gaugeLevel = app.TotalBatteryLevelGauge.Value;
-        if gaugeLevel > lastSyncedTotalPercent + 1e-4
-            addedEnergy = ((gaugeLevel - lastSyncedTotalPercent) / 100) * sum(batteryCapacities);
-            batteryEnergies = distributeAddedEnergy(batteryEnergies, batteryCapacities, addedEnergy);
-            lastSyncedTotalPercent = 100 * sum(batteryEnergies) / sum(batteryCapacities);
-            refreshBatteryWidgets();
-        end
-
         canFly = syncControlEnable();
         if isReturningHome && canFly
             % Autonomous Back-to-Home state machine: climb -> transit -> land.
@@ -366,15 +356,16 @@ function [flightTimer, readFlightState] = bindDroneControls(app)
         locationLabel.Text = sprintf('Location: X %.1f m | Y %.1f m | Z %.1f m', ...
             posMeters(1), posMeters(2), altitude.Height);
 
-        [etaSeconds, distanceMeters] = calculateReturnTime( ...
-            state.Position, homePosition, altitude.Height, app.SpeedSlider.Value);
+        [etaSeconds, distanceMeters, requiredReturnPercent] = calculateReturnTime( ...
+            state.Position, homePosition, altitude.Height, app.SpeedSlider.Value, sum(batteryCapacities));
+        setappdata(0, 'DroneSimulator_RequiredReturnPercent', requiredReturnPercent);
         isAtStation = distanceMeters <= dockRadius;
         isLanded = altitude.Height <= 0.01;
         if isAtStation && isLanded
             returnTimeLabel.Text = 'Return to base: At docking station (0.0 m)';
         else
-            returnTimeLabel.Text = sprintf('Return to base: %.1f s (%.1f m away)', ...
-                etaSeconds, distanceMeters);
+            returnTimeLabel.Text = sprintf('Return to base: %.1f s (%.1f m | needs %.1f%% bat)', ...
+                etaSeconds, distanceMeters, requiredReturnPercent);
         end
     end
 
@@ -390,7 +381,7 @@ function [flightTimer, readFlightState] = bindDroneControls(app)
         for idx = 1:numel(batteryCapacities)
             pct = 100 * batteryEnergies(idx) / batteryCapacities(idx);
             batPercentLabels(idx).Text = sprintf('%.1f%%', pct);
-            fillWidth = round(80 * pct / 100);
+            fillWidth = round(74 * pct / 100);
             % Hide the fill uipanel when width < 1 px because MATLAB rejects 0-width panels.
             if fillWidth < 1
                 batFillPanels(idx).Visible = 'off';
@@ -430,10 +421,9 @@ function [flightTimer, readFlightState] = bindDroneControls(app)
         end
     end
 
-    function applyBatteryUpdate(newEnergies, newTotalPercent, ~)
+    function applyBatteryUpdate(newEnergies, ~, ~)
         % Callback invoked by updateBatteryLevel.m after each 1 s battery calculation.
         batteryEnergies = newEnergies;
-        lastSyncedTotalPercent = newTotalPercent;
         refreshBatteryWidgets();
     end
 
@@ -442,8 +432,9 @@ function [flightTimer, readFlightState] = bindDroneControls(app)
         isAtStation = norm(state.Position - homePosition) <= dockRadius;
         isLanded = altitude.Height <= 0.01;
         isCharging = isAtStation && isLanded && ~isPoweredOn;
-        [etaSeconds, distanceMeters] = calculateReturnTime( ...
-            state.Position, homePosition, altitude.Height, app.SpeedSlider.Value);
+        [etaSeconds, distanceMeters, requiredReturnPercent] = calculateReturnTime( ...
+            state.Position, homePosition, altitude.Height, app.SpeedSlider.Value, sum(batteryCapacities));
+        setappdata(0, 'DroneSimulator_RequiredReturnPercent', requiredReturnPercent);
 
         drone = struct( ...
             'IsPoweredOn', isPoweredOn, ...
@@ -457,32 +448,11 @@ function [flightTimer, readFlightState] = bindDroneControls(app)
             'PositionMeters', state.Position - homePosition, ...
             'DistanceToBase', distanceMeters, ...
             'ReturnTimeSeconds', etaSeconds, ...
+            'RequiredReturnBatteryPercent', requiredReturnPercent, ...
             'Batteries', struct( ...
                 'Capacities', batteryCapacities, ...
                 'Energies', batteryEnergies, ...
-                'ChargeRatePerBattery', chargeRatePerBattery, ...
-                'TotalPercent', lastSyncedTotalPercent), ...
+                'ChargeRatePerBattery', chargeRatePerBattery), ...
             'ApplyBatteryUpdate', @applyBatteryUpdate);
-    end
-end
-
-function energies = distributeAddedEnergy(energies, capacities, addedEnergy)
-    % Distribute manual "+10%" recharge energy evenly across non-full batteries.
-    remaining = max(0, addedEnergy);
-    while remaining > 1e-9
-        openIdx = find(energies < capacities - 1e-9);
-        if isempty(openIdx)
-            break
-        end
-        headroom = capacities(openIdx) - energies(openIdx);
-        share = remaining / numel(openIdx);
-        if all(headroom >= share - 1e-9)
-            energies(openIdx) = min(capacities(openIdx), energies(openIdx) + share);
-            remaining = 0;
-        else
-            minRoom = min(headroom);
-            energies(openIdx) = min(capacities(openIdx), energies(openIdx) + minRoom);
-            remaining = remaining - minRoom * numel(openIdx);
-        end
     end
 end
