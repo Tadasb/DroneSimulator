@@ -1,0 +1,61 @@
+function [etaSeconds, distanceMeters] = calculateReturnTime(position, homePosition, altitudeHeight, speedPercent)
+    % Calculate horizontal distance (m) and estimated time (s) to return
+    % to the docking station and land.
+    % Inputs:
+    %   position        current drone [x, y] position in grid units (m)
+    %   homePosition    docking station [x, y] coordinates (m)
+    %   altitudeHeight  current altitude above ground (m)
+    %   speedPercent    current Speed slider setting (0 to 100%)
+    maxHorizontalSpeed = 28; % m/s at 100% speed (matches updateDroneMotion)
+    maxVerticalSpeed = 3;    % m/s (matches updateDroneAltitude)
+    maxVerticalAccel = 2;    % m/s^2 (matches updateDroneAltitude)
+    dockRadius = 5;          % m around home considered "at the station"
+    minTransitHeight = 5;    % m minimum safe height used during return transit
+
+    % Straight-line horizontal distance to the docking pad center.
+    distanceMeters = norm(homePosition - position);
+    if distanceMeters <= dockRadius && altitudeHeight <= 0.01
+        etaSeconds = 0;
+        return
+    end
+
+    if distanceMeters > dockRadius
+        % Segment 1: climb to at least minTransitHeight before flying home.
+        climbDistance = max(0, minTransitHeight - altitudeHeight);
+        climbTime = verticalTravelTime(climbDistance, maxVerticalSpeed, maxVerticalAccel);
+        transitHeight = max(altitudeHeight, minTransitHeight);
+
+        % Segment 2: fly horizontally at >= 50% speed so ETA stays bounded even if slider is 0.
+        returnSpeedPercent = max(50, speedPercent);
+        horizontalSpeed = maxHorizontalSpeed * returnSpeedPercent / 100;
+        horizontalTime = distanceMeters / horizontalSpeed;
+    else
+        % Already hovering over the docking station: only descent time remains.
+        climbTime = 0;
+        horizontalTime = 0;
+        transitHeight = altitudeHeight;
+    end
+
+    % Segment 3: descend smoothly from transitHeight down to 0 m.
+    descentTime = verticalTravelTime(transitHeight, maxVerticalSpeed, maxVerticalAccel);
+    etaSeconds = climbTime + horizontalTime + descentTime;
+end
+
+function duration = verticalTravelTime(distance, maxSpeed, maxAccel)
+    % Time to cover a vertical distance starting from rest under a speed cap
+    % (maxSpeed) and acceleration cap (maxAccel).
+    if distance <= 0
+        duration = 0;
+        return
+    end
+
+    % Distance required to accelerate from 0 up to maxSpeed: d = v^2 / (2a).
+    rampDistance = maxSpeed^2 / (2 * maxAccel);
+    if distance <= rampDistance
+        % Short move: never reaches maxSpeed, so use d = 0.5 * a * t^2.
+        duration = sqrt(2 * distance / maxAccel);
+    else
+        % Longer move: accelerate up to maxSpeed, then cruise at maxSpeed.
+        duration = (maxSpeed / maxAccel) + (distance - rampDistance) / maxSpeed;
+    end
+end

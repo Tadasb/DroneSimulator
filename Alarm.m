@@ -1,3 +1,5 @@
+% Abstract base class (blueprint) that every alarm in +AlarmAttributes inherits from.
+% An Abstract class cannot be created directly; subclasses must define all 4 Constant properties.
 classdef (Abstract) Alarm
 
     properties (Abstract, Constant)
