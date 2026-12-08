@@ -1,0 +1,202 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Drone Tank Hunter — Live Leaderboard</title>
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <div class="app-shell">
+    <header class="topbar">
+      <div class="brand-group">
+        <div class="brand-badge">DRONE TANK HUNTER // LIVE LEADERBOARD</div>
+        <h1>Mission Command Rankings</h1>
+      </div>
+
+      <div class="header-actions">
+        <div class="sync-status">
+          <span id="status-pill" class="status-pill status-demo">Demo Mode</span>
+          <span id="last-synced" class="last-synced">Not synced yet</span>
+        </div>
+        <button id="btn-admin-open" class="btn btn-outline" type="button">
+          Admin Login
+        </button>
+      </div>
+    </header>
+
+    <div id="demo-banner" class="notice-banner" hidden>
+      Showing sample data (Demo Mode). Paste your Firebase Realtime Database URL in
+      <code>web/public/config.js</code> or click <strong>Admin Login → Configure DB URL</strong>.
+    </div>
+
+    <section id="admin-bar" class="admin-bar" hidden>
+      <div class="admin-bar-left">
+        <span class="admin-badge">ADMIN ACTIVE</span>
+        <button id="btn-refresh" class="btn btn-primary" type="button">
+          Refresh Now
+        </button>
+        <label class="toggle-wrap" for="toggle-autorefresh">
+          <input id="toggle-autorefresh" type="checkbox" />
+          <span>Auto-Refresh (<span id="autorefresh-sec">10</span>s)</span>
+        </label>
+      </div>
+
+      <div class="admin-bar-right">
+        <button id="btn-export" class="btn btn-secondary" type="button">
+          Export CSV
+        </button>
+        <button id="btn-config-db" class="btn btn-secondary" type="button">
+          Configure DB URL
+        </button>
+        <button id="btn-reset-board" class="btn btn-danger" type="button">
+          Reset Leaderboard
+        </button>
+        <button id="btn-logout" class="btn btn-outline" type="button">
+          Sign Out
+        </button>
+      </div>
+    </section>
+
+    <section class="kpi-grid" aria-label="Leaderboard summary">
+      <article class="kpi-card">
+        <span class="kpi-label">Total Runs</span>
+        <strong id="kpi-runs" class="kpi-value">0</strong>
+      </article>
+      <article class="kpi-card">
+        <span class="kpi-label">Top Score</span>
+        <strong id="kpi-top-score" class="kpi-value accent-cyan">0</strong>
+      </article>
+      <article class="kpi-card">
+        <span class="kpi-label">Fastest 25/25</span>
+        <strong id="kpi-fastest" class="kpi-value accent-green">—</strong>
+      </article>
+      <article class="kpi-card">
+        <span class="kpi-label">Unique Pilots</span>
+        <strong id="kpi-pilots" class="kpi-value">0</strong>
+      </article>
+    </section>
+
+    <section id="podium-strip" class="podium-grid" aria-label="Top three pilots"></section>
+
+    <section class="board-card">
+      <div class="toolbar">
+        <div class="search-box">
+          <input
+            id="search-pilot"
+            type="search"
+            placeholder="Search pilot name..."
+            aria-label="Search pilot name"
+          />
+        </div>
+        <div class="filter-group">
+          <button id="filter-all" class="btn btn-chip active" type="button">All Runs</button>
+          <button id="filter-victories" class="btn btn-chip" type="button">25/25 Victories Only</button>
+        </div>
+      </div>
+
+      <div class="table-wrap">
+        <table class="leaderboard-table">
+          <thead>
+            <tr>
+              <th>Rank</th>
+              <th>Pilot</th>
+              <th>Tanks</th>
+              <th>Time Spent</th>
+              <th>Battery Charged</th>
+              <th>Bombs Used</th>
+              <th>Time Bonus</th>
+              <th>Total Score</th>
+              <th>Date</th>
+              <th class="col-admin">Actions</th>
+            </tr>
+          </thead>
+          <tbody id="leaderboard-body"></tbody>
+        </table>
+      </div>
+      <p id="empty-state" class="empty-state" hidden>No matching runs found.</p>
+    </section>
+  </div>
+
+  <!-- Admin Login Modal -->
+  <div id="modal-login" class="modal-backdrop" hidden>
+    <div class="modal-card" role="dialog" aria-modal="true" aria-labelledby="login-title">
+      <div class="modal-header">
+        <h2 id="login-title">Administrator Sign In</h2>
+        <button class="icon-close" type="button" data-close="modal-login" aria-label="Close">×</button>
+      </div>
+      <form id="form-login" class="modal-form">
+        <p id="login-mode-hint" class="modal-hint"></p>
+
+        <div id="group-firebase-auth">
+          <label class="field-label" for="input-admin-email">Admin Email</label>
+          <input id="input-admin-email" type="email" autocomplete="username" required />
+
+          <label class="field-label" for="input-admin-password">Password</label>
+          <input id="input-admin-password" type="password" autocomplete="current-password" required />
+        </div>
+
+        <p id="login-error" class="form-error" hidden></p>
+
+        <div class="modal-actions">
+          <button class="btn btn-outline" type="button" data-close="modal-login">Cancel</button>
+          <button class="btn btn-primary" type="submit">Unlock Admin</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- Configure Firebase DB Modal -->
+  <div id="modal-config" class="modal-backdrop" hidden>
+    <div class="modal-card" role="dialog" aria-modal="true" aria-labelledby="config-title">
+      <div class="modal-header">
+        <h2 id="config-title">Configure Firebase Database</h2>
+        <button class="icon-close" type="button" data-close="modal-config" aria-label="Close">×</button>
+      </div>
+      <form id="form-config" class="modal-form">
+        <p class="modal-hint">
+          Saved locally in this browser. For permanent deployment, also set
+          <code>databaseURL</code> in <code>web/public/config.js</code> and <code>firebaseConfig.m</code>.
+        </p>
+
+        <label class="field-label" for="input-db-url">Firebase Realtime Database URL</label>
+        <input
+          id="input-db-url"
+          type="url"
+          placeholder="https://your-project-default-rtdb.firebaseio.com"
+        />
+
+        <label class="field-label" for="input-api-key">Firebase Web API Key</label>
+        <input id="input-api-key" type="text" placeholder="Required for Firebase administrator sign-in" />
+
+        <div class="modal-actions">
+          <button id="btn-clear-local-cfg" class="btn btn-secondary" type="button">Reset Default</button>
+          <button class="btn btn-primary" type="submit">Save &amp; Sync</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- Confirm Reset Modal -->
+  <div id="modal-confirm-reset" class="modal-backdrop" hidden>
+    <div class="modal-card" role="dialog" aria-modal="true" aria-labelledby="reset-title">
+      <div class="modal-header">
+        <h2 id="reset-title">Reset Entire Leaderboard?</h2>
+        <button class="icon-close" type="button" data-close="modal-confirm-reset" aria-label="Close">×</button>
+      </div>
+      <div class="modal-form">
+        <p class="modal-hint">
+          This permanently deletes all saved runs from the Firebase leaderboard. This action cannot be undone.
+        </p>
+        <div class="modal-actions">
+          <button class="btn btn-outline" type="button" data-close="modal-confirm-reset">Cancel</button>
+          <button id="btn-confirm-reset" class="btn btn-danger" type="button">Yes, Delete All</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script src="config.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>

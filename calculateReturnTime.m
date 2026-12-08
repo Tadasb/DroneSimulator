@@ -5,23 +5,27 @@ function [etaSeconds, distanceMeters, requiredBatteryPercent] = calculateReturnT
     %   position        current drone [x, y] position in grid units (m)
     %   homePosition    docking station [x, y] coordinates (m)
     %   altitudeHeight  current altitude above ground (m)
-    %   speedPercent    current Speed slider setting (0 to 100%)
+    %   speedPercent    optional target horizontal speed % (default 100)
     %   totalCapacityWh optional total battery pack capacity in Wh (default 6000)
-    if nargin < 5
+    if nargin < 4 || isempty(speedPercent)
+        speedPercent = 100;
+    end
+    if nargin < 5 || isempty(totalCapacityWh)
         totalCapacityWh = 6000;
     end
 
-    maxHorizontalSpeed = 28; % m/s at 100% speed (matches updateDroneMotion)
-    maxVerticalSpeed = 3;    % m/s (matches updateDroneAltitude)
-    maxVerticalAccel = 2;    % m/s^2 (matches updateDroneAltitude)
-    dockRadius = 5;          % m around home considered "at the station"
-    minTransitHeight = 5;    % m minimum safe height used during return transit
+    maxHorizontalSpeed = 200 / 3.6; % m/s (200 km/h) at 100% speed (matches updateDroneMotion)
+    maxVerticalSpeed = 60;          % m/s (matches updateDroneAltitude)
+    maxVerticalAccel = 40;          % m/s^2 (matches updateDroneAltitude)
+    dockRadius = 5;                 % m around home considered "at the station"
+    minTransitHeight = 5;           % m minimum safe height used during return transit
 
     % Power model constants (Wh/s), matching updateBatteryLevel.m.
     hoverPower = 1.8;
     horizontalSpeedFactor = 0.15;
-    climbFactor = 1.5;
-    descentFactor = 0.4;
+    horizontalDragFactor = 0.008;
+    climbFactor = 0.25;
+    descentFactor = 0.08;
 
     % Straight-line horizontal distance to the docking pad center.
     distanceMeters = norm(homePosition - position);
@@ -55,7 +59,8 @@ function [etaSeconds, distanceMeters, requiredBatteryPercent] = calculateReturnT
 
     % Sum energy required for all three segments and express as % of total capacity.
     climbEnergy = climbTime * (hoverPower + climbFactor * maxVerticalSpeed);
-    horizontalEnergy = horizontalTime * (hoverPower + horizontalSpeedFactor * horizontalSpeed);
+    horizontalEnergy = horizontalTime * (hoverPower + horizontalSpeedFactor * horizontalSpeed ...
+        + horizontalDragFactor * horizontalSpeed^2);
     descentEnergy = descentTime * (hoverPower + descentFactor * maxVerticalSpeed);
     requiredEnergyWh = climbEnergy + horizontalEnergy + descentEnergy;
 

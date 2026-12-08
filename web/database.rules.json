@@ -1,0 +1,43 @@
+{
+  "rules": {
+    "leaderboard": {
+      ".read": true,
+      ".write": "auth != null && auth.token.email == 'tadasb@gmail.com'",
+      ".indexOn": ["TotalScore", "TimeSeconds"],
+      "$entryId": {
+        ".write": "(auth != null && auth.token.email == 'tadasb@gmail.com') || !data.exists()",
+        ".validate": "newData.hasChildren(['Pilot', 'TanksDestroyed', 'TotalTanks', 'TimeSeconds', 'TimeBonus', 'TotalScore', 'RecordedAt'])",
+        "Pilot": {
+          ".validate": "newData.isString() && newData.val().length >= 1 && newData.val().length <= 40"
+        },
+        "TanksDestroyed": {
+          ".validate": "newData.isNumber() && newData.val() >= 0 && newData.val() <= 25"
+        },
+        "TotalTanks": {
+          ".validate": "newData.isNumber() && newData.val() >= 1 && newData.val() <= 100"
+        },
+        "TimeSeconds": {
+          ".validate": "newData.isNumber() && newData.val() >= 0"
+        },
+        "TimeBonus": {
+          ".validate": "newData.isNumber() && newData.val() >= 0"
+        },
+        "TotalScore": {
+          ".validate": "newData.isNumber() && newData.val() >= 0"
+        },
+        "RecordedAt": {
+          ".validate": "newData.isString() && newData.val().length >= 1 && newData.val().length <= 32"
+        },
+        "BatteryChargedPercent": {
+          ".validate": "newData.isNumber() && newData.val() >= 0 && newData.val() <= 10000"
+        },
+        "BombsUsed": {
+          ".validate": "newData.isNumber() && newData.val() >= 0 && newData.val() <= 10000"
+        },
+        "$other": {
+          ".validate": false
+        }
+      }
+    }
+  }
+}

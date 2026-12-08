@@ -1,34 +1,75 @@
-function state = updateDroneMotion(state, direction, speedPercent, secondsPerStep, heightAboveGround)
-    % Update horizontal [X, Y] position and heading angle for one simulation tick.
+function state = updateDroneMotion(state, throttle, turnInput, secondsPerStep, heightAboveGround, maxSpeedLimit)
+    % Update drone heading (A/D turning) and forward/reverse velocity (W/S throttle)
+    % without flipping heading when reversing. Max forward speed is 200 km/h (~55.56 m/s).
     % Inputs:
-    %   state             struct with .Position ([x, y] in m) and .Heading (deg)
-    %   direction         2-element vector [right, up] (negative = left/down)
-    %   speedPercent      slider value from 0 to 100 (%)
+    %   state             struct with .Position ([x, y] m), .Heading (deg),
+    %                     .ForwardSpeed (m/s), and .Velocity ([vx, vy] m/s)
+    %   throttle          +1 (W forward), -1 (S slow/reverse), or 0 (brake)
+    %   turnInput         +1 (A turn left/CCW), -1 (D turn right/CW), or 0
     %   secondsPerStep    time elapsed since the last flight tick (s)
     %   heightAboveGround current drone altitude above ground (m)
-    %
-    % Direction uses [right, up]. Negative values point left or down.
+    %   maxSpeedLimit     optional forward speed cap in m/s (default 200/3.6 = 200 km/h)
+
+    if ~isfield(state, 'ForwardSpeed')
+        state.ForwardSpeed = 0;
+    end
+    if ~isfield(state, 'Velocity')
+        state.Velocity = [0 0];
+    end
+    if nargin < 6 || isempty(maxSpeedLimit)
+        maxSpeedLimit = 200 / 3.6;
+    end
 
     % STUDENT EXERCISE: Return the unchanged state when heightAboveGround
-    % is zero. Test with Speed at 100 and an arrow key held, first at ground
+    % is zero. Test with W/S/A/D held, first at ground
     % level and again after climbing. Use the actual height in meters.
-    % Stop immediately (no movement) if speed is 0, no direction key is held
-    % (which also avoids dividing by zero below), or the drone is landed.
-    if speedPercent == 0 || ~any(direction) || heightAboveGround == 0
+    if heightAboveGround <= 0 || secondsPerStep <= 0
+        if heightAboveGround <= 0
+            state.ForwardSpeed = 0;
+            state.Velocity = [0 0];
+        end
         return
     end
 
-    % Convert speed percentage into meters/second (1 grid unit = 1 meter).
-    maxSpeed = 28; % Grid units per second at 100% speed.
-    speed = maxSpeed * speedPercent / 100;
+    dt = max(0, secondsPerStep);
+    maxReverseSpeed = min(maxSpeedLimit, 25); % Up to 90 km/h in reverse
+    accelRate = 32;        % m/s^2 forward acceleration (0..200 km/h in ~1.74 s)
+    reverseAccelRate = 22; % m/s^2 reverse acceleration
+    brakeDecel = 45;       % m/s^2 rapid braking when neither W nor S is held
+    turnRate = 120;        % deg/s yaw rate (+ left/CCW, - right/CW)
 
-    % Normalize direction to length 1 so diagonal flight is not faster than straight flight.
-    unitDirection = direction / norm(direction);
+    % Turn left (A) or right (D); heading=0 points up (+Y).
+    state.Heading = mod(state.Heading + turnInput * turnRate * dt + 180, 360) - 180;
 
-    % Move position forward by velocity * dt.
-    state.Position = state.Position + unitDirection * speed * secondsPerStep;
+    % Update signed ForwardSpeed without turning the drone around when reversing.
+    v = state.ForwardSpeed;
+    if throttle > 0
+        if v < 0
+            v = min(0, v + brakeDecel * dt);
+        elseif v > maxSpeedLimit
+            v = max(maxSpeedLimit, v - brakeDecel * dt);
+        else
+            v = min(maxSpeedLimit, v + accelRate * dt);
+        end
+    elseif throttle < 0
+        if v > 0
+            v = max(0, v - brakeDecel * dt);
+        elseif v < -maxReverseSpeed
+            v = min(-maxReverseSpeed, v + brakeDecel * dt);
+        else
+            v = max(-maxReverseSpeed, v - reverseAccelRate * dt);
+        end
+    else
+        if v > 0
+            v = max(0, v - brakeDecel * dt);
+        elseif v < 0
+            v = min(0, v + brakeDecel * dt);
+        end
+    end
 
-    % Rotate the drone nose to face the travel direction.
-    % A heading of zero points up. Negative angles turn clockwise.
-    state.Heading = atan2d(-direction(1), direction(2));
+    % Move along the drone's current heading (negative v moves backward along heading).
+    forward = [-sind(state.Heading), cosd(state.Heading)];
+    state.ForwardSpeed = v;
+    state.Velocity = v * forward;
+    state.Position = state.Position + state.Velocity * dt;
 end

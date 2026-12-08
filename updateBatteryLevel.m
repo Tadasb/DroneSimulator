@@ -54,16 +54,18 @@ function nextLevel = updateBatteryLevel(currentLevel, drone, secondsPerStep)
         idlePower = 0.6;             % Landed and powered on
         hoverPower = 1.8;            % Minimal airborne rate (hovering)
         horizontalSpeedFactor = 0.15; % Wh/s per m/s
+        horizontalDragFactor = 0.008; % Wh/s per (m/s)^2 high-speed aerodynamic drag
         horizontalAccelFactor = 0.005; % Wh/s per m/s^2
-        climbFactor = 1.5;           % Wh/s per m/s upward
-        descentFactor = 0.4;         % Wh/s per m/s downward
-        verticalAccelFactor = 0.6;   % Wh/s per m/s^2 upward
+        climbFactor = 0.25;          % Wh/s per m/s upward
+        descentFactor = 0.08;        % Wh/s per m/s downward
+        verticalAccelFactor = 0.08;  % Wh/s per m/s^2 upward
 
         % Hovering uses hoverPower; moving horizontally or vertically adds load.
         isAirborne = drone.Altitude > 0 || abs(drone.VerticalSpeed) > 1e-3;
         if isAirborne
             drainPower = hoverPower ...
                 + horizontalSpeedFactor * abs(drone.HorizontalSpeed) ...
+                + horizontalDragFactor * drone.HorizontalSpeed^2 ...
                 + horizontalAccelFactor * abs(drone.HorizontalAcceleration) ...
                 + climbFactor * max(0, drone.VerticalSpeed) ...
                 + descentFactor * max(0, -drone.VerticalSpeed) ...

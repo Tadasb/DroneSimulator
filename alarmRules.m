@@ -1,9 +1,9 @@
-function rules = alarmRules(batteryLevel, requiredReturnPercent)
-    % Evaluate which alarms should currently be active based on batteryLevel (0..100%)
-    % and requiredReturnPercent (0..100%), and return them sorted highest-to-lowest priority.
+function rules = alarmRules(batteryLevel, requiredReturnPercent, hasCrashed)
+    % Evaluate which alarms should currently be active based on batteryLevel (0..100%),
+    % requiredReturnPercent (0..100%), and crash state, sorted highest-to-lowest priority.
 
     % When called with 1 argument by app1.mlapp, read the latest return requirement
-    % published by bindDroneControls / updateBatteryLevel.
+    % and crash flag published by bindDroneControls / updateBatteryLevel.
     if nargin < 2
         if isappdata(0, 'DroneSimulator_RequiredReturnPercent')
             requiredReturnPercent = getappdata(0, 'DroneSimulator_RequiredReturnPercent');
@@ -11,14 +11,22 @@ function rules = alarmRules(batteryLevel, requiredReturnPercent)
             requiredReturnPercent = 0;
         end
     end
+    if nargin < 3
+        if isappdata(0, 'DroneSimulator_HasCrashed')
+            hasCrashed = logical(getappdata(0, 'DroneSimulator_HasCrashed'));
+        else
+            hasCrashed = false;
+        end
+    end
 
-    % Evaluate error and critical error conditions.
+    % Evaluate crash, critical error, and low-battery error conditions.
     isCriticalLow = batteryLevel <= 10;
     isInsufficientToReturn = requiredReturnPercent > 0 && batteryLevel < requiredReturnPercent;
     isLowError = batteryLevel <= 40;
 
     % Build the list of alarms paired with whether each condition is currently true.
     rules = [
+        rule(AlarmAttributes.DroneCrashed(), hasCrashed)
         rule(AlarmAttributes.BatteryCritical(), isCriticalLow)
         rule(AlarmAttributes.ReturnBatteryCritical(), isInsufficientToReturn)
         rule(AlarmAttributes.BatteryLow(), isLowError)
