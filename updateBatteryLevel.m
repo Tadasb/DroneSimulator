@@ -11,7 +11,8 @@ function nextLevel = updateBatteryLevel(currentLevel, drone, secondsPerStep)
     % climbing affect it. Remember that hovering still uses power.
     % Keep the rate nonnegative and express it in percentage points per second.
     % Compare battery use over the same time while landed, hovering, and climbing.
-    drainRate = 1;
+
+    drainRate = 0.05 * drone.HorizontalSpeed + 0.05 * drone.HorizontalAcceleration + 0.05 * drone.VerticalAcceleration + 0.05 * drone.VerticalSpeed + 0.05 * drone.VerticalAcceleration; +0.1
 
     nextLevel = min(100, max(0, currentLevel - drainRate * secondsPerStep));
 end

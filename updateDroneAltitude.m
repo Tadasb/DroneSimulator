@@ -7,7 +7,7 @@ function altitude = updateDroneAltitude(altitude, climbControl, secondsPerStep)
     % ease in and out. Compare the result at two different update rates.
     verticalSpeed = commandedSpeed;
 
-    % Keep the drone between the ground and the simulation's 30 m ceiling.
+    % Keep the drone between the ground and the simulations 30 m ceiling.
     nextHeight = min(30, max(0, altitude.Height + verticalSpeed * secondsPerStep));
     if secondsPerStep > 0
         altitude.VerticalSpeed = (nextHeight - altitude.Height) / secondsPerStep;
